@@ -1,0 +1,245 @@
+.drone-map-panel {
+    margin-bottom: 18px;
+}
+
+.drone-map-heading {
+    align-items: center;
+}
+
+.drone-simulation-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 10px;
+    border: 1px solid rgba(255, 189, 105, .28);
+    border-radius: 30px;
+    color: #ffc477;
+    background: rgba(255, 189, 105, .08);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .8px;
+    white-space: nowrap;
+}
+
+.drone-simulation-badge span {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ffbd69;
+    box-shadow: 0 0 9px rgba(255, 189, 105, .55);
+}
+
+.drone-map-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 230px;
+    gap: 16px;
+}
+
+.drone-map-canvas {
+    position: relative;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+
+.drone-map-canvas .leaflet-container {
+    width: 100%;
+    height: 390px;
+    background: #dbe5ef;
+    z-index: 1;
+}
+
+.drone-map-canvas .leaflet-control-attribution {
+    font-size: 9px;
+}
+
+.aegis-drone-marker-wrap {
+    background: transparent;
+    border: 0;
+}
+
+.aegis-drone-marker {
+    width: 38px;
+    height: 38px;
+    display: grid;
+    place-items: center;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    color: #fff;
+    background: linear-gradient(135deg, #347ff4, #36d9e8);
+    box-shadow: 0 0 0 6px rgba(54, 217, 232, .2), 0 4px 15px rgba(0, 0, 0, .35);
+    font-size: 22px;
+}
+
+.drone-map-legend {
+    position: absolute;
+    z-index: 500;
+    left: 10px;
+    bottom: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px 13px;
+    padding: 8px 10px;
+    border: 1px solid rgba(255, 255, 255, .55);
+    border-radius: 8px;
+    color: #1b2c42;
+    background: rgba(255, 255, 255, .92);
+    box-shadow: 0 2px 9px rgba(0, 0, 0, .12);
+    font-size: 9px;
+    font-weight: 700;
+}
+
+.drone-map-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.drone-map-legend i {
+    width: 15px;
+    height: 3px;
+    display: inline-block;
+    border-radius: 3px;
+}
+
+.legend-route {
+    background: #62aaff;
+}
+
+.legend-trail {
+    background: #16b8c8;
+}
+
+.legend-geofence {
+    background: #e9a94f;
+}
+
+.drone-map-side {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    min-width: 0;
+}
+
+.drone-map-status {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid rgba(67, 214, 178, .2);
+    border-radius: 10px;
+    background: rgba(67, 214, 178, .06);
+}
+
+.drone-status-icon {
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    border-radius: 9px;
+    color: var(--teal);
+    background: rgba(67, 214, 178, .12);
+}
+
+.drone-map-status small,
+.drone-map-status strong {
+    display: block;
+}
+
+.drone-map-status small {
+    color: var(--muted);
+    font-size: 8px;
+    letter-spacing: .8px;
+}
+
+.drone-map-status strong {
+    margin-top: 4px;
+    color: var(--text);
+    font-size: 11px;
+}
+
+.drone-map-stat {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 10px;
+}
+
+.drone-map-stat strong {
+    color: #dce9fb;
+    font-size: 10px;
+    text-align: right;
+}
+
+.drone-map-stat .geofence-ok {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--teal);
+}
+
+.drone-map-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.drone-map-controls .button {
+    flex: 1;
+}
+
+.drone-speed-control {
+    display: grid;
+    gap: 7px;
+    color: #a9bdd9;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.drone-map-disclaimer {
+    margin: 0;
+    color: var(--muted);
+    font-size: 9px;
+    line-height: 1.6;
+}
+
+@media (max-width: 900px) {
+    .drone-map-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .drone-map-side {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .drone-map-status,
+    .drone-map-disclaimer,
+    .drone-map-controls {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 520px) {
+    .drone-map-canvas .leaflet-container {
+        height: 300px;
+    }
+
+    .drone-map-side {
+        grid-template-columns: 1fr;
+    }
+
+    .drone-map-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .drone-map-legend {
+        gap: 6px 9px;
+        font-size: 8px;
+    }
+}

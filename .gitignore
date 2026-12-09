@@ -1,0 +1,61 @@
+
+# ============================================================
+# Drone Security Analyst - Git Ignore
+# ============================================================
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Python cache files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Python testing and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Runtime logs
+*.log
+
+# Uploaded videos and generated frames
+backend/uploads/
+backend/extracted_frames/
+uploads/
+extracted_frames/
+
+# Generated temporary files
+*.tmp
+*.temp
+
+# Node.js dependencies
+node_modules/
+frontend/node_modules/
+
+# Frontend build output
+frontend/dist/
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# IDE and editor settings
+.vscode/
+.idea/
+
+# Jupyter Notebook
+.ipynb_checkpoints/
+
+# Local database files
+*.sqlite
+*.sqlite3
+*.db
