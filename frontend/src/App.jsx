@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     Activity, AlertTriangle, ArrowUpRight, Bot, CheckCircle2, ChevronDown,
@@ -93,7 +92,6 @@ function signalValue(item) {
     return getValue(item, ['signal_pct', 'signal', 'signal_strength', 'signal_percent'], 'Not available')
 }
 
-// Prefer extracted-frame fields over the original video's total frame count.
 function extractedFrameCount(video) {
     return getValue(video, [
         'extracted_frame_count',
@@ -105,7 +103,6 @@ function extractedFrameCount(video) {
     ], '—')
 }
 
-// Convert backend frame image data into a browser-displayable image URL.
 function getFrameImage(frame) {
     const directUrl = getValue(frame, [
         'image_url',
@@ -187,8 +184,6 @@ function EmptyState({ icon: Icon = Layers3, title, description }) {
     )
 }
 
-// Local laptop or USB webcam preview.
-// This preview runs inside the browser and does not stream to the backend.
 function LiveWebcam() {
     const videoRef = useRef(null)
     const streamRef = useRef(null)
@@ -206,8 +201,6 @@ function LiveWebcam() {
 
         try {
             setStatus('connecting')
-
-            // Stop any previous camera stream before starting another one.
             streamRef.current?.getTracks().forEach(track => track.stop())
             streamRef.current = null
 
@@ -343,7 +336,6 @@ function LiveWebcam() {
     )
 }
 
-// Loads the actual extracted frames for the selected video.
 function VideoFrames({ videoId, onFramesLoaded }) {
     const [frames, setFrames] = useState([])
     const [loading, setLoading] = useState(true)
@@ -473,6 +465,7 @@ function App() {
     const [selectedAlert, setSelectedAlert] = useState(null)
     const [uploading, setUploading] = useState(false)
     const [analyzing, setAnalyzing] = useState(false)
+    const [analysisRefresh, setAnalysisRefresh] = useState(0)
     const [qaQuestion, setQaQuestion] = useState('')
     const [qaAnswer, setQaAnswer] = useState(null)
     const [asking, setAsking] = useState(false)
@@ -604,9 +597,11 @@ function App() {
             setError('Select a video before starting analysis.')
             return
         }
+
         setAnalyzing(true)
         setError('')
         setNotice('')
+
         try {
             const result = framesOnly
                 ? await request(`/api/videos/${encodeURIComponent(videoId)}/analyze-frames`, {
@@ -620,7 +615,17 @@ function App() {
                     }),
                 })
                 : await request(`/api/videos/${encodeURIComponent(videoId)}/analyze`, { method: 'POST' })
-            setNotice(`Analysis request completed. ${getValue(result, ['status', 'message'], 'Results returned by the backend.')}`)
+
+            setNotice(
+                `Analysis completed. ${getValue(
+                    result,
+                    ['status', 'message'],
+                    `Analyzed ${getValue(result, ['succeeded_count'], 0)} frame(s) successfully.`
+                )}`
+            )
+
+            // Refresh the analysis results after the backend finishes.
+            setAnalysisRefresh(previous => previous + 1)
             await loadData(true)
         } catch (err) {
             setError(err.message)
@@ -904,7 +909,14 @@ function App() {
             </section>
             <section className="panel table-panel">
                 <div className="panel-heading"><div><h3>Vision analysis results</h3><p>Results retrieved for the selected video</p></div><Bot size={18} /></div>
-                {selectedVideo ? <AnalysisResults videoId={selectedVideo} /> : <EmptyState icon={Sparkles} title="Select a video to inspect" description="Choose a video above to load its AI vision findings." />}
+                {selectedVideo ? (
+                    <AnalysisResults
+                        videoId={selectedVideo}
+                        refreshKey={analysisRefresh}
+                    />
+                ) : (
+                    <EmptyState icon={Sparkles} title="Select a video to inspect" description="Choose a video above to load its AI vision findings." />
+                )}
             </section>
         </>
     }
@@ -1060,55 +1072,258 @@ function App() {
     )
 }
 
-function AnalysisResults({ videoId }) {
+// Converts vision result fields into readable text.
+// Gemini may return detected objects as objects rather than plain strings.
+function readableItem(item) {
+    if (item === null || item === undefined) return ''
+
+    if (typeof item === 'string' || typeof item === 'number') {
+        return String(item)
+    }
+
+    if (typeof item === 'object') {
+        const name = getValue(item, ['label', 'name', 'class_name', 'object', 'type'], '')
+        const description = getValue(item, ['description', 'details'], '')
+        const confidence = getValue(item, ['confidence'], '')
+
+        let text = name !== '' ? String(name) : JSON.stringify(item)
+
+        if (description !== '') {
+            text += ` — ${description}`
+        }
+
+        if (confidence !== '') {
+            const confidenceText = typeof confidence === 'number'
+                ? `${Math.round(confidence * 100)}%`
+                : String(confidence)
+            text += ` (${confidenceText})`
+        }
+
+        return text
+    }
+
+    return String(item)
+}
+
+function AnalysisResults({ videoId, refreshKey }) {
     const [results, setResults] = useState([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
 
     useEffect(() => {
         let active = true
-        setLoading(true)
-        setError('')
-        request(`/api/videos/${encodeURIComponent(videoId)}/vision-results`)
-            .then(data => { if (active) setResults(asArray(data)) })
-            .catch(err => { if (active) setError(err.message) })
-            .finally(() => { if (active) setLoading(false) })
-        return () => { active = false }
-    }, [videoId])
 
-    if (loading) return <div className="inline-loading"><LoaderCircle className="spin" size={19} /> Loading vision results...</div>
-    if (error) return <div className="inline-error"><Info size={17} /> {error}</div>
-    if (!results.length) return <EmptyState icon={Eye} title="No vision results found" description="Run frame analysis for this video, then refresh this page." />
+        async function loadResults() {
+            if (!videoId) {
+                setResults([])
+                setLoading(false)
+                return
+            }
+
+            setLoading(true)
+            setError('')
+
+            try {
+                // Vision analysis is stored inside each extracted frame.
+                const data = await request(
+                    `/api/videos/${encodeURIComponent(videoId)}/frames`
+                )
+
+                const frames = asArray(data)
+
+                const visionResults = frames
+                    .map(frame => {
+                        const analysis = frame?.vision_analysis
+
+                        if (!analysis || typeof analysis !== 'object') {
+                            return null
+                        }
+
+                        return {
+                            ...analysis,
+                            frame_id: analysis.frame_id || frame.frame_id || frame.id,
+                            frame_number: analysis.frame_number
+                                ?? frame.frame_number
+                                ?? frame.frame_index,
+                            timestamp_sec: analysis.timestamp_sec
+                                ?? frame.timestamp_sec
+                                ?? frame.timestamp_seconds,
+                        }
+                    })
+                    .filter(Boolean)
+
+                if (active) {
+                    setResults(visionResults)
+                }
+            } catch (err) {
+                if (active) {
+                    setError(err.message || 'Could not load vision analysis results.')
+                    setResults([])
+                }
+            } finally {
+                if (active) {
+                    setLoading(false)
+                }
+            }
+        }
+
+        loadResults()
+
+        return () => {
+            active = false
+        }
+    }, [videoId, refreshKey])
+
+    if (loading) {
+        return (
+            <div className="inline-loading">
+                <LoaderCircle className="spin" size={19} />
+                Loading vision results...
+            </div>
+        )
+    }
+
+    if (error) {
+        return (
+            <div className="inline-error">
+                <Info size={17} />
+                <span>{error}</span>
+            </div>
+        )
+    }
+
+    if (!results.length) {
+        return (
+            <EmptyState
+                icon={Eye}
+                title="No vision results found"
+                description="No extracted frames currently contain vision analysis. Select Analyze frames to run Gemini vision analysis on the video."
+            />
+        )
+    }
 
     return (
         <div className="result-list">
-            {results.map((item, index) => (
-                <article className="result-card" key={getValue(item, ['analysis_id', 'id', 'frame_id'], index)}>
-                    <div className="result-top">
-                        <strong>{getValue(item, ['frame_id', 'analysis_id'], `Finding ${index + 1}`)}</strong>
-                        <StatusPill value={getValue(item, ['severity', 'risk_level', 'status'], 'Analyzed')} />
-                    </div>
-                    <p>{getValue(item, [
-                        'scene_description',
-                        'activity_summary',
-                        'description',
-                        'observation',
-                        'summary',
-                        'analysis',
-                        'caption'
-                    ], 'No text description returned for this result.')}</p>
-                    {Array.isArray(item.detected_objects) && item.detected_objects.length > 0 && (
-                        <p><strong>Objects:</strong> {item.detected_objects.join(', ')}</p>
-                    )}
-                    {Array.isArray(item.detected_activities) && item.detected_activities.length > 0 && (
-                        <p><strong>Activities:</strong> {item.detected_activities.join(', ')}</p>
-                    )}
-                    {Array.isArray(item.security_observations) && item.security_observations.length > 0 && (
-                        <p><strong>Security observations:</strong> {item.security_observations.join('; ')}</p>
-                    )}
-                    <small>{formatDate(getValue(item, ['created_at', 'analyzed_at', 'timestamp'], ''))}</small>
-                </article>
-            ))}
+            <div className="frames-summary">
+                <strong>{results.length} analyzed frame(s)</strong>
+                <span>Video ID: {videoId}</span>
+            </div>
+
+            {results.map((item, index) => {
+                const objects = Array.isArray(item.detected_objects)
+                    ? item.detected_objects
+                    : []
+
+                const activities = Array.isArray(item.detected_activities)
+                    ? item.detected_activities
+                    : Array.isArray(item.activities)
+                        ? item.activities
+                        : []
+
+                const observations = Array.isArray(item.security_observations)
+                    ? item.security_observations
+                    : []
+
+                const description = getValue(item, [
+                    'scene_description',
+                    'activity_summary',
+                    'description',
+                    'observation',
+                    'summary',
+                    'analysis',
+                    'caption'
+                ], 'No scene description was returned.')
+
+                const confidence = getValue(item, [
+                    'confidence',
+                    'confidence_level',
+                    'analysis_confidence'
+                ], '')
+
+                const uncertainty = getValue(item, [
+                    'uncertainty_notes',
+                    'uncertainty',
+                    'limitations'
+                ], '')
+
+                return (
+                    <article
+                        className="result-card"
+                        key={getValue(item, ['analysis_id', 'id', 'frame_id'], index)}
+                    >
+                        <div className="result-top">
+                            <strong>
+                                {item.frame_number !== undefined && item.frame_number !== null
+                                    ? `Frame ${item.frame_number}`
+                                    : getValue(item, ['frame_id', 'analysis_id'], `Finding ${index + 1}`)}
+                            </strong>
+
+                            <StatusPill value={getValue(
+                                item,
+                                ['severity', 'risk_level', 'status'],
+                                'Analyzed'
+                            )} />
+                        </div>
+
+                        <p>{readableItem(description)}</p>
+
+                        {objects.length > 0 && (
+                            <div className="result-detail">
+                                <strong>Detected objects</strong>
+                                <ul>
+                                    {objects.map((object, objectIndex) => (
+                                        <li key={objectIndex}>{readableItem(object)}</li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+
+                        {activities.length > 0 && (
+                            <div className="result-detail">
+                                <strong>Detected activities</strong>
+                                <ul>
+                                    {activities.map((activity, activityIndex) => (
+                                        <li key={activityIndex}>{readableItem(activity)}</li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+
+                        {observations.length > 0 && (
+                            <div className="result-detail">
+                                <strong>Security observations</strong>
+                                <ul>
+                                    {observations.map((observation, observationIndex) => (
+                                        <li key={observationIndex}>{readableItem(observation)}</li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+
+                        {confidence !== '' && (
+                            <div className="result-detail">
+                                <strong>Confidence:</strong> {readableItem(confidence)}
+                            </div>
+                        )}
+
+                        {uncertainty !== '' && (
+                            <div className="result-detail">
+                                <strong>Uncertainty notes:</strong> {readableItem(uncertainty)}
+                            </div>
+                        )}
+
+                        <small>
+                            {formatDate(getValue(
+                                item,
+                                ['created_at', 'analyzed_at', 'timestamp'],
+                                ''
+                            ))}
+                            {item.frame_id ? ` · Frame ID: ${item.frame_id}` : ''}
+                            {item.analysis_id ? ` · Analysis ID: ${item.analysis_id}` : ''}
+                        </small>
+                    </article>
+                )
+            })}
         </div>
     )
 }
